@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -e
+
+# Follow symlinks so ptrscope can be linked into a bin folder.
+source="${BASH_SOURCE[0]}"
+while [ -L "$source" ]; do
+    target="$(readlink "$source")"
+    case "$target" in
+        /*) source="$target" ;;
+        *) source="$(dirname "$source")/$target" ;;
+    esac
+done
+root="$(cd "$(dirname "$source")" && pwd)"
+
+if ! command -v lldb >/dev/null; then
+    echo "ptrscope needs LLDB. Install it, then try again." >&2
+    exit 1
+fi
+
+# LLDB's Python module only loads in the Python it was built for.
+case "$(uname)" in
+    Darwin) python=/usr/bin/python3 ;;
+    *) python=python3 ;;
+esac
+
+PYTHONPATH="$(lldb -P)" exec "$python" "$root/ptrscope.py" "$@"

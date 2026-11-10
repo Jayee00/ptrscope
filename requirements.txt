@@ -1,0 +1,7 @@
+# ptrscope has no pip packages to install.
+# It only uses Python's standard library and the lldb module that ships with LLDB.
+#
+# System requirements:
+#   Python 3.8 or newer
+#   clang++ with C++20 support
+#   LLDB with Python support

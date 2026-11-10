@@ -1,0 +1,20 @@
+# Compiled programs
+a.out
+*.o
+*.out
+*.dSYM/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Generated traces
+trace.json
+trace.html
+
+# Editors and OS
+.DS_Store
+.zed/
+.vscode/
+.idea/
