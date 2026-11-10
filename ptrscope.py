@@ -9,12 +9,18 @@ import tempfile
 
 import lldb
 
-MAX_STEPS = 400
+DEFAULT_MAX_STEPS = 400
 MAX_ELEMENTS = 64
 MAX_DEPTH = 5
+MAX_HEAP_BLOCKS = 40
 
+ALLOCATORS = {"operator new", "operator new[]", "malloc"}
+RELEASERS = {"operator delete", "operator delete[]", "free"}
 AGGREGATES = (lldb.eTypeClassArray, lldb.eTypeClassStruct, lldb.eTypeClassClass)
 DEFAULT_OUT = os.path.expanduser("~/.cache/ptrscope/trace.json")
+
+# Heap blocks need each pointer's element type, which can't be stored as JSON.
+pointee_types = {}
 
 
 def describe(value, depth=0):
@@ -35,6 +41,7 @@ def describe(value, depth=0):
 
     if kind.IsPointerType():
         target = value.GetValueAsUnsigned()
+        pointee_types[target] = kind.GetPointeeType()
         node.update(kind="pointer", target=hex(target), null=target == 0)
         return node
 
@@ -59,13 +66,28 @@ def describe(value, depth=0):
     return node
 
 
+def pointers_in(node):
+    if node.get("kind") == "pointer" and not node.get("null"):
+        yield node
+    for child in node.get("children", []):
+        yield from pointers_in(child)
+
+
+def call_registers(target):
+    """Return the registers holding a call's first argument and its result."""
+    is_arm = target.GetTriple().startswith(("arm64", "aarch64"))
+    return ("x0", "x0") if is_arm else ("rdi", "rax")
+
+
 class Tracer:
-    def __init__(self, source, binary, stdin_path, stdout_path):
+    def __init__(self, source, binary, stdin_path, stdout_path, max_steps):
         self.source = source
         self.binary = binary
         self.stdin_path = stdin_path
         self.stdout_path = stdout_path
+        self.max_steps = max_steps
         self.steps = []
+        self.allocations = {}
         self.seen_vars = set()
         self.exit_code = None
         self.hit_limit = False
@@ -106,7 +128,60 @@ class Tracer:
         variables.sort(key=lambda node: node["addr"] or "", reverse=True)
         return variables
 
-    def record_step(self, thread, error=None):
+    def find_allocation(self, address):
+        for start, info in self.allocations.items():
+            if start <= address < start + max(info["size"], 1):
+                return start, info
+        return None, None
+
+    def heap_blocks(self, target, frames):
+        pending = [p for frame in frames for variable in frame["vars"] for p in pointers_in(variable)]
+        reachable = set()
+
+        while pending and len(reachable) < MAX_HEAP_BLOCKS:
+            pointer_target = int(pending.pop()["target"], 16)
+            start, info = self.find_allocation(pointer_target)
+            if info is None or start in reachable:
+                continue
+            info["referenced"] = True
+            reachable.add(start)
+            if info["freed"]:
+                continue
+
+            element = pointee_types.get(pointer_target)
+            if element is None or element.GetByteSize() == 0 or element.GetBasicType() == lldb.eBasicTypeVoid:
+                continue
+            cells = []
+            count = min(info["size"] // element.GetByteSize(), MAX_ELEMENTS)
+            for index in range(count):
+                address = lldb.SBAddress(start + index * element.GetByteSize(), target)
+                cell = describe(target.CreateValueFromAddress(f"[{index}]", address, element), 1)
+                cells.append(cell)
+                pending.extend(pointers_in(cell))
+            info.update(cells=cells, type=element.GetDisplayTypeName())
+
+        # Blocks no pointer can reach anymore stay listed so leaks are visible.
+        return [{
+            "addr": hex(start),
+            "size": info["size"],
+            "type": info.get("type", ""),
+            "freed": info["freed"],
+            "pointed_to": start in reachable,
+            "cells": info.get("cells", []),
+        } for start, info in sorted(self.allocations.items()) if info.get("referenced")]
+
+    def track_heap_call(self, thread, called, registers):
+        argument, result = registers
+        first_argument = thread.GetFrameAtIndex(0).FindRegister(argument).GetValueAsUnsigned()
+        thread.StepOut()
+        if called in RELEASERS:
+            if first_argument in self.allocations:
+                self.allocations[first_argument]["freed"] = True
+        elif self.has_user_frame(thread):
+            pointer = thread.GetFrameAtIndex(0).FindRegister(result).GetValueAsUnsigned()
+            self.allocations[pointer] = {"size": first_argument, "freed": False}
+
+    def record_step(self, target, thread, error=None):
         frames = []
         for i in range(thread.GetNumFrames()):
             frame = thread.GetFrameAtIndex(i)
@@ -121,6 +196,7 @@ class Tracer:
         self.steps.append({
             "line": frames[0]["line"] if frames else 0,
             "frames": frames,
+            "heap": self.heap_blocks(target, frames),
             "stdout": program_output,
             "error": error,
         })
@@ -128,8 +204,11 @@ class Tracer:
     def run(self):
         debugger = lldb.SBDebugger.Create()
         debugger.SetAsync(False)
+        # Stop inside library calls so new and delete can be seen as they happen.
+        debugger.HandleCommand("settings set target.process.thread.step-in-avoid-nodebug false")
         target = debugger.CreateTarget(self.binary)
         target.BreakpointCreateByName("main", target.GetExecutable().GetFilename())
+        registers = call_registers(target)
 
         launch = lldb.SBLaunchInfo([])
         launch.SetWorkingDirectory(os.path.dirname(self.source))
@@ -142,13 +221,20 @@ class Tracer:
             sys.exit(f"Could not start the program: {error.GetCString()}")
 
         output_unbuffered = False
-        while process.GetState() == lldb.eStateStopped and len(self.steps) < MAX_STEPS:
+        while process.GetState() == lldb.eStateStopped and len(self.steps) < self.max_steps:
             thread = process.GetSelectedThread()
             frame = thread.GetFrameAtIndex(0)
 
             if thread.GetStopReason() in (lldb.eStopReasonException, lldb.eStopReasonSignal):
-                self.record_step(thread, thread.GetStopDescription(200))
+                self.record_step(target, thread, thread.GetStopDescription(200))
                 break
+
+            symbol = frame.GetSymbol()
+            at_entry = symbol.IsValid() and frame.GetPC() == symbol.GetStartAddress().GetLoadAddress(target)
+            called = (symbol.GetName() or "").split("(")[0] if at_entry else ""
+            if called in ALLOCATORS or called in RELEASERS:
+                self.track_heap_call(thread, called, registers)
+                continue
 
             if not self.in_user_code(frame):
                 if self.has_user_frame(thread):
@@ -163,10 +249,10 @@ class Tracer:
                 frame.EvaluateExpression(f"(int)setvbuf({stream}, nullptr, 2, 0)")
                 output_unbuffered = True
 
-            self.record_step(thread)
+            self.record_step(target, thread)
             thread.StepInto(lldb.eOnlyDuringStepping)
 
-        self.hit_limit = process.GetState() == lldb.eStateStopped and len(self.steps) >= MAX_STEPS
+        self.hit_limit = process.GetState() == lldb.eStateStopped and len(self.steps) >= self.max_steps
         if process.GetState() == lldb.eStateExited:
             self.exit_code = process.GetExitStatus()
         else:
@@ -186,6 +272,7 @@ def parse_args():
     parser.add_argument("file", help="the .cpp file to run")
     parser.add_argument("-i", "--input", help="file to feed to the program as typed input")
     parser.add_argument("-o", "--out", default=DEFAULT_OUT, help="where to save the trace")
+    parser.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS, help="stop after this many steps (default: %(default)s)")
     return parser.parse_args()
 
 
@@ -200,12 +287,19 @@ def main():
         program_output = os.path.join(workspace, "output.txt")
         open(program_output, "w").close()
         compile_program(source, binary)
-        tracer = Tracer(source, binary, args.input or os.devnull, program_output)
+        tracer = Tracer(source, binary, args.input or os.devnull, program_output, args.max_steps)
         tracer.run()
 
     os.makedirs(os.path.dirname(os.path.realpath(args.out)), exist_ok=True)
+    trace = {
+        "file": os.path.basename(source),
+        "steps": tracer.steps,
+        "exit_code": tracer.exit_code,
+        "hit_limit": tracer.hit_limit,
+        "max_steps": tracer.max_steps,
+    }
     with open(args.out, "w", encoding="utf8") as output:
-        json.dump({"file": os.path.basename(source), "steps": tracer.steps, "exit_code": tracer.exit_code}, output)
+        json.dump(trace, output)
     print(f"Traced {len(tracer.steps)} steps. Saved to {args.out}")
 
 
