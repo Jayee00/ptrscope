@@ -13,7 +13,7 @@ Stack frames, heap blocks, pointer arrows, and raw bytes from your actual code, 
 
 <img src="docs/demo.gif" alt="ptrscope stepping through a C++ program, with pointer arrows moving between the stack and heap" width="900">
 
-[Install](#install) · [Usage](#usage) · [Editor setup](#use-it-from-your-editor) · [How it works](#how-it-works) · [Limits](#limits)
+[macOS](#macos) · [Linux](#linux) · [Windows](#windows) · [Using the page](#using-the-page) · [Options](#options) · [Editor setup](#use-it-from-your-editor) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -29,7 +29,10 @@ Pointers are hard to picture. A debugger shows you a list of values, and print s
 | **Pointer arrows** | Every pointer draws an arrow to the thing it points at |
 | **Heap blocks** | Memory from `new` shows up as it's created, including what's inside |
 | **Leaks and freed memory** | Deleted blocks turn red, and blocks nothing points to get flagged as leaks |
-| **Raw bytes** | Press `B` to see how values are actually stored |
+| **Dangling pointers** | Pointers to freed memory get a dashed red arrow and a warning |
+| **Unset variables** | Variables declared without a value show `?` until something is stored in them |
+| **What changed** | Changed values get a yellow outline and show what they were before |
+| **Raw bytes and details** | Press `B` to see how values are actually stored, and `D` for addresses and sizes |
 | **Crashes** | The page stops on the exact line that crashed and shows why |
 | **Plain-English notes** | Each step tells you what just changed |
 
@@ -37,43 +40,163 @@ Pointers are hard to picture. A debugger shows you a list of values, and print s
 <img src="docs/bytes.png" alt="Byte view showing each variable's individual bytes under its value" width="800">
 </div>
 
-## Install
+## Quick start
 
-You need Python 3.8 or newer, `clang++`, and LLDB. There are no packages to install with `pip`.
+Pick your system and follow only that section. Each one takes about five minutes.
 
-| System | Setup | Status |
-|---|---|---|
-| **macOS (Apple Silicon)** | `xcode-select --install` | Tested |
-| **macOS (Intel)** | `xcode-select --install` | Should work, not tested yet |
-| **Linux** | `sudo apt install clang lldb python3-lldb` | Should work, not tested yet |
-| **Windows** | Use [WSL](https://learn.microsoft.com/windows/wsl/install), then follow the Linux steps | Should work, not tested yet |
+[macOS](#macos) · [Linux](#linux) · [Windows](#windows)
 
-Then download ptrscope and make the command available everywhere:
+ptrscope needs Python 3.8 or newer, `clang++`, and LLDB. The steps below install all three. There's nothing to install with `pip`.
+
+### macOS
+
+Tested on Apple Silicon. Intel Macs should work but haven't been tested yet.
+
+**1. Install the tools.** Open Terminal and run the command below. If it says they're already installed, you're set.
 
 ```bash
+xcode-select --install
+```
+
+**2. Download ptrscope.**
+
+```bash
+cd ~
 git clone https://github.com/Jayee00/ptrscope.git
 cd ptrscope
+```
+
+**3. Try an example.** Your browser opens with the trace. Press `→` to step through it.
+
+```bash
+./ptrscope examples/space_mission.cpp
+```
+
+**4. Use it on your own code.** Type `./ptrscope ` with a space, drag your `.cpp` file from Finder into the Terminal window, and press Enter.
+
+**5. Optional: run it from any folder.** Run this from inside the `ptrscope` folder. It asks for your Mac password, which stays hidden as you type.
+
+```bash
 sudo mkdir -p /usr/local/bin
 sudo ln -s "$PWD/ptrscope" /usr/local/bin/ptrscope
 ```
 
-## Usage
+Open a new Terminal window, then use it anywhere with `ptrscope main.cpp`. Don't move or delete the `ptrscope` folder afterward, because the command points to it.
+
+### Linux
+
+Should work, but not tested yet. These commands are for Ubuntu and Debian.
+
+**1. Install the tools.**
 
 ```bash
-ptrscope my_program.cpp
+sudo apt update
+sudo apt install git clang lldb python3-lldb
 ```
 
-The page opens in your browser. Try one of the included programs:
+**2. Download ptrscope.**
 
 ```bash
-ptrscope examples/space_mission.cpp
+cd ~
+git clone https://github.com/Jayee00/ptrscope.git
+cd ptrscope
 ```
+
+**3. Try an example.** Your browser opens with the trace. Press `→` to step through it.
+
+```bash
+./ptrscope examples/space_mission.cpp
+```
+
+**4. Use it on your own code.**
+
+```bash
+./ptrscope ~/my_project/main.cpp
+```
+
+**5. Optional: run it from any folder.** Run this from inside the `ptrscope` folder.
+
+```bash
+sudo ln -s "$PWD/ptrscope" /usr/local/bin/ptrscope
+```
+
+Open a new terminal, then use it anywhere with `ptrscope main.cpp`. Don't move or delete the `ptrscope` folder afterward.
+
+### Windows
+
+Should work, but not tested yet. ptrscope runs inside WSL, Windows' built-in Linux, because LLDB's Python support doesn't work on regular Windows.
+
+**1. Install WSL.** Open PowerShell as administrator, run this, then restart your computer.
+
+```powershell
+wsl --install
+```
+
+After restarting, open **Ubuntu** from the Start menu and create a username and password when it asks.
+
+**2. Install the tools.** In the Ubuntu window, run:
+
+```bash
+sudo apt update
+sudo apt install git clang lldb python3-lldb
+```
+
+**3. Download ptrscope.**
+
+```bash
+cd ~
+git clone https://github.com/Jayee00/ptrscope.git
+cd ptrscope
+```
+
+**4. Try an example.** WSL can't always open your Windows browser, so save the page to your Windows Desktop and open it from there. Replace `YourName` with your Windows username.
+
+```bash
+./ptrscope examples/space_mission.cpp --out /mnt/c/Users/YourName/Desktop/trace.html
+```
+
+Then double-click `trace.html` on your Desktop.
+
+**5. Use it on your own code.** Your Windows files are under `/mnt/c`. For example, a file in your Documents folder:
+
+```bash
+./ptrscope /mnt/c/Users/YourName/Documents/my_project/main.cpp --out /mnt/c/Users/YourName/Desktop/trace.html
+```
+
+**6. Optional: run it from any folder.** Run this from inside the `ptrscope` folder, then open a new Ubuntu window.
+
+```bash
+sudo ln -s "$PWD/ptrscope" /usr/local/bin/ptrscope
+```
+
+### No Git?
+
+On this repo's GitHub page, click **Code**, then **Download ZIP**, and unzip it where you'll keep it. Then skip the `git clone` step and `cd` into the unzipped folder. If you get `permission denied`, see [Troubleshooting](#troubleshooting).
+
+## Using the page
 
 | Key | Action |
 |---|---|
 | `→` / `←` | Next or previous step |
 | `Space` | Play or pause |
 | `B` | Show or hide raw bytes |
+| `D` | Show or hide addresses and sizes |
+
+The line marked ▶ is the one about to run. The **What just happened** box explains the last step, and **Program output** shows anything your program printed so far. Hover over a pointer to bring its arrow to the front.
+
+| You see | It means |
+|---|---|
+| Yellow outline with "was …" | This value just changed |
+| Orange arrow | A pointer, aimed at what it points to |
+| Green block | Memory on the heap, made with `new` |
+| Red dashed block marked ✕ | Freed memory |
+| Red dashed block marked ⚠ Leak | Memory nothing points to anymore, so it can't be freed |
+| Red dashed arrow | A dangling pointer, still aimed at freed memory |
+| `?` | A variable with no value stored yet |
+
+Addresses and sizes are hidden at first so the picture stays simple. Press `D` when you want them. ptrscope remembers your choice.
+
+## Options
 
 | Option | What it does |
 |---|---|
@@ -81,14 +204,26 @@ ptrscope examples/space_mission.cpp
 | `-o`, `--out FILE` | Save the page somewhere specific, such as to share it |
 | `--max-steps N` | Stop after this many steps (default: 400) |
 | `--no-open` | Save the page without opening a browser |
+| `-h`, `--help` | Show every option |
 
-To use a different compiler, set `CXX`, as in `CXX=g++ ptrscope my_program.cpp`.
+**Programs that read input.** ptrscope can't type for you while it runs, so put the input in a text file first:
 
-Each run replaces the last page, so traces don't pile up on your disk. The page is a single file with nothing else required, so to share one, save it with `--out` and send it to a friend.
+```bash
+echo "21" > input.txt
+ptrscope main.cpp --input input.txt
+```
+
+**Sharing a trace.** Each run replaces the last page, so traces don't pile up on your disk. To keep one, save it somewhere else. It's a single file, and anyone can open it in a browser with nothing to install.
+
+```bash
+ptrscope main.cpp --out ~/Desktop/my_trace.html
+```
+
+**Using another compiler.** Set `CXX`, as in `CXX=g++ ptrscope main.cpp`.
 
 ## Use it from your editor
 
-ptrscope is a terminal command, so it works with anything that can run one.
+ptrscope is a terminal command, so it works with anything that can run one. These setups assume you did the optional last step of the [Quick start](#quick-start), so `ptrscope` runs from any folder.
 
 <details>
 <summary><b>VS Code</b></summary>
@@ -139,6 +274,50 @@ Go to **Settings > Tools > External Tools** and add a tool with `ptrscope` as th
 ```
 </details>
 
+## Troubleshooting
+
+<details>
+<summary><b>ptrscope: command not found</b></summary>
+
+Either run it from its folder as `./ptrscope`, or do the optional last step of the [Quick start](#quick-start) for your system and open a new terminal window. If you moved or deleted the folder afterward, run that step again from the new location.
+</details>
+
+<details>
+<summary><b>permission denied: ./ptrscope</b></summary>
+
+Run `chmod +x ptrscope` in the `ptrscope` folder, then try again.
+</details>
+
+<details>
+<summary><b>ptrscope needs LLDB</b></summary>
+
+LLDB isn't installed. Run the install-the-tools step for your system in the [Quick start](#quick-start).
+</details>
+
+<details>
+<summary><b>No module named 'lldb'</b></summary>
+
+LLDB is installed, but its Python support isn't. On Linux or WSL, run `sudo apt install python3-lldb`. On a Mac, run `xcode-select --install` again.
+</details>
+
+<details>
+<summary><b>Fix the compile errors above</b></summary>
+
+Your code didn't compile, so there was nothing to run. The compiler's message above it says which line to fix.
+</details>
+
+<details>
+<summary><b>The page says it stopped after 400 steps</b></summary>
+
+Your program ran longer than the limit, often because of an infinite loop. If it's just a long program, raise the limit with `--max-steps 2000`.
+</details>
+
+<details>
+<summary><b>The browser didn't open</b></summary>
+
+The terminal prints where the page was saved. Open that file in any browser. On Windows, use `--out` to save it to your Desktop, as shown in the [Windows](#windows) steps.
+</details>
+
 ## How it works
 
 ```mermaid
@@ -160,6 +339,15 @@ ptrscope compiles your file with debug info, then uses LLDB to run it one line a
 - Multithreaded programs aren't supported.
 
 ptrscope compiles and runs the code you give it, so only use it on code you trust.
+
+## Uninstall
+
+If you made `ptrscope` run from any folder, remove that shortcut, then delete the folder:
+
+```bash
+sudo rm /usr/local/bin/ptrscope
+rm -rf ~/ptrscope
+```
 
 ## Acknowledgments
 
