@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,36 @@ def describe_value(value, depth):
     return node
 
 
+def has_initializer(line, name):
+    """True if a declaration like `int x = 5;` or `int a[3] {}` gives the variable a value."""
+    return re.search(rf"\b{re.escape(name)}\b\s*(\[[^\]]*\]\s*)?[=({{:]", line) is not None
+
+
+def assigns(line, name):
+    """True if a line stores into the variable, reads input into it, or hands out its address."""
+    n = re.escape(name)
+    return re.search(rf"\b{n}\b\s*(\[[^\]]*\]\s*)?([-+*/%&|^]?=(?!=)|\+\+|--)|(\+\+|--)\s*{n}\b|>>\s*{n}\b|&\s*{n}\b", line) is not None
+
+
+def can_be_unset(node):
+    """Plain values, pointers and arrays of them hold garbage until assigned. Class types construct themselves."""
+    if node["type"].startswith("std::"):
+        return False
+    if node["kind"] in ("scalar", "pointer"):
+        return True
+    return node["kind"] == "array" and all(can_be_unset(child) for child in node["children"])
+
+
+def mark_unset(node):
+    node["unset"] = True
+    for child in node.get("children", []):
+        mark_unset(child)
+
+
+def fingerprint(node):
+    return json.dumps({key: node.get(key) for key in ("value", "target", "children")}, sort_keys=True)
+
+
 def pointers_in(node):
     if node.get("kind") == "pointer" and not node.get("null"):
         yield node
@@ -103,6 +134,10 @@ class Tracer:
         self.steps = []
         self.allocations = {}
         self.seen_vars = set()
+        # Variables declared without a value, mapped to what they held when first seen.
+        self.unset = {}
+        with open(source, errors="replace") as code_file:
+            self.code_lines = code_file.read().split("\n")
         self.exit_code = None
         self.hit_limit = False
 
@@ -137,10 +172,26 @@ class Tracer:
             if not is_argument and not_declared_yet and key not in self.seen_vars:
                 continue
 
-            self.seen_vars.add(key)
-            variables.append(describe(value))
+            node = describe(value)
+            if key not in self.seen_vars:
+                self.seen_vars.add(key)
+                declaration = self.source_line(declared_on)
+                if not is_argument and can_be_unset(node) and not has_initializer(declaration, node["name"]):
+                    self.unset[key] = fingerprint(node)
+            elif key in self.unset and self.steps:
+                last_line = self.steps[-1]["line"]
+                # A value can also change through a reference, but only trust that once a whole line has run.
+                finished_line = last_line != line
+                if finished_line and (assigns(self.source_line(last_line), node["name"]) or fingerprint(node) != self.unset[key]):
+                    del self.unset[key]
+            if key in self.unset:
+                mark_unset(node)
+            variables.append(node)
         variables.sort(key=lambda node: node["addr"] or "", reverse=True)
         return variables
+
+    def source_line(self, number):
+        return self.code_lines[number - 1] if 0 < number <= len(self.code_lines) else ""
 
     def find_allocation(self, address):
         for start, info in self.allocations.items():
