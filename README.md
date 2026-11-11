@@ -32,7 +32,8 @@ Pointers are hard to picture. A debugger shows you a list of values, and print s
 | **Dangling pointers** | Pointers to freed memory get a dashed red arrow and a warning |
 | **Unset variables** | Variables declared without a value show `?` until something is stored in them |
 | **What changed** | Changed values get a yellow outline and show what they were before |
-| **Raw bytes and details** | Press `B` to see how values are actually stored, and `D` for addresses and sizes |
+| **Guided or Raw** | Guided explains each line in plain English. Press `D` for Raw mode with addresses, sizes, and fewer words |
+| **Raw bytes** | Press `B` to see how values are actually stored |
 | **Crashes** | The page stops on the exact line that crashed and shows why |
 | **Plain-English notes** | Each step tells you what just changed |
 
@@ -207,9 +208,9 @@ On this repo's GitHub page, click **Code**, then **Download ZIP**, and unzip it 
 | `→` / `←` | Next or previous step |
 | `Space` | Play or pause |
 | `B` | Show or hide raw bytes |
-| `D` | Show or hide addresses and sizes |
+| `D` | Switch between Guided and Raw mode |
 
-The line marked ▶ is the one about to run. The **What just happened** box explains the last step, and **Program output** shows anything your program printed so far. Hover over a pointer to bring its arrow to the front.
+The line marked ▶ is the one about to run. The **Next line** box explains in plain English what it's about to do, **What just happened** explains the last step, and **Program output** shows anything your program printed so far. Hover over a pointer to bring its arrow to the front.
 
 | You see | It means |
 |---|---|
@@ -221,7 +222,7 @@ The line marked ▶ is the one about to run. The **What just happened** box expl
 | Red dashed arrow | A dangling pointer, still aimed at freed memory |
 | `?` | A variable with no value stored yet |
 
-Addresses and sizes are hidden at first so the picture stays simple. Press `D` when you want them. ptrscope remembers your choice.
+ptrscope starts in **Guided** mode, which hides addresses and sizes and explains each line. If you already know your way around, press `D` for **Raw** mode, which shows addresses, sizes, and full values with fewer words. ptrscope remembers your choice. The plain-English explanations cover common statements, so some lines won't have one.
 
 ## Options
 
