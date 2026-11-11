@@ -44,9 +44,36 @@ Pointers are hard to picture. A debugger shows you a list of values, and print s
 
 Pick your system and follow only that section. Each one takes about five minutes.
 
-[macOS](#macos) · [Linux](#linux) · [Windows](#windows)
+[Check what you have](#check-what-you-already-have) · [macOS](#macos) · [Linux](#linux) · [Windows](#windows)
 
 ptrscope needs Python 3.8 or newer, `clang++`, and LLDB. The steps below install all three. There's nothing to install with `pip`.
+
+### Check what you already have
+
+You might already have everything. Run each command in a terminal. If it prints a version at least as new as the one listed, that part is done.
+
+| Tool | Check it with | You need |
+|---|---|---|
+| Python | `python3 --version` | 3.8 or newer |
+| C++ compiler | `clang++ --version` | clang 10 or newer (Apple clang 12 or newer on a Mac) |
+| LLDB debugger | `lldb --version` | Any recent version |
+| Git | `git --version` | Any version |
+
+Last, check that LLDB can talk to Python, which is the part most likely to be missing. On a Mac:
+
+```bash
+PYTHONPATH="$(lldb -P)" /usr/bin/python3 -c "import lldb; print('LLDB Python support works')"
+```
+
+On Linux or WSL:
+
+```bash
+PYTHONPATH="$(lldb -P)" python3 -c "import lldb; print('LLDB Python support works')"
+```
+
+If it prints `LLDB Python support works`, skip to downloading ptrscope in your system's steps below. If a command says `command not found` or shows an older version, follow the install step for your system.
+
+On a Mac, use `/usr/bin/python3` exactly as written. If you've installed another Python, for example with Homebrew, plain `python3` can't load LLDB, but ptrscope always uses Apple's Python, so it still works.
 
 ### macOS
 
@@ -297,7 +324,7 @@ LLDB isn't installed. Run the install-the-tools step for your system in the [Qui
 <details>
 <summary><b>No module named 'lldb'</b></summary>
 
-LLDB is installed, but its Python support isn't. On Linux or WSL, run `sudo apt install python3-lldb`. On a Mac, run `xcode-select --install` again.
+LLDB is installed, but its Python support isn't. On Linux or WSL, run `sudo apt install python3-lldb`. On a Mac, run `xcode-select --install` again. To confirm it's fixed, run the LLDB check in [Check what you already have](#check-what-you-already-have).
 </details>
 
 <details>

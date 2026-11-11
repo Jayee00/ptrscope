@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -345,8 +346,8 @@ def write_page(tracer, out_path):
     }
     with open(os.path.join(ROOT, "viewer.html"), encoding="utf8") as template:
         page = template.read()
-    # A literal "</script>" in the user's code would otherwise end the page's script.
-    payload = json.dumps(trace).replace("</", "<\\/")
+    # Encode every "<" so text like "</script>" or "<!--" in the user's code can't break out of the page's script.
+    payload = json.dumps(trace).replace("<", "\\u003c")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", encoding="utf8") as output:
         output.write(page.replace("/*TRACE*/null", payload))
@@ -380,7 +381,7 @@ def main():
     write_page(tracer, out_path)
     print(f"Traced {len(tracer.steps)} steps. Saved to {out_path}")
     if not args.no_open:
-        webbrowser.open(f"file://{out_path}")
+        webbrowser.open(pathlib.Path(out_path).as_uri())
 
 
 if __name__ == "__main__":
