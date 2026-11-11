@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import webbrowser
 
 import lldb
 
@@ -13,17 +14,30 @@ DEFAULT_MAX_STEPS = 400
 MAX_ELEMENTS = 64
 MAX_DEPTH = 5
 MAX_HEAP_BLOCKS = 40
+MAX_RAW_BYTES = 32
 
 ALLOCATORS = {"operator new", "operator new[]", "malloc"}
 RELEASERS = {"operator delete", "operator delete[]", "free"}
 AGGREGATES = (lldb.eTypeClassArray, lldb.eTypeClassStruct, lldb.eTypeClassClass)
-DEFAULT_OUT = os.path.expanduser("~/.cache/ptrscope/trace.json")
+ROOT = os.path.dirname(os.path.realpath(__file__))
+# Every run overwrites this one file, so traces never pile up on disk.
+DEFAULT_OUT = os.path.expanduser("~/.cache/ptrscope/trace.html")
 
 # Heap blocks need each pointer's element type, which can't be stored as JSON.
 pointee_types = {}
 
 
 def describe(value, depth=0):
+    node = describe_value(value, depth)
+    if "children" not in node and 0 < node["size"] <= MAX_RAW_BYTES:
+        error = lldb.SBError()
+        raw = value.GetData().ReadRawData(error, 0, node["size"])
+        if error.Success() and raw:
+            node["bytes"] = [f"{byte:02x}" for byte in raw]
+    return node
+
+
+def describe_value(value, depth):
     kind = value.GetType()
     address = value.GetLoadAddress()
     node = {
@@ -267,11 +281,32 @@ def compile_program(source, binary):
         sys.exit("Fix the compile errors above, then run ptrscope again.")
 
 
+def write_page(tracer, out_path):
+    with open(tracer.source, errors="replace") as code_file:
+        code = code_file.read()
+    trace = {
+        "file": os.path.basename(tracer.source),
+        "code": code,
+        "steps": tracer.steps,
+        "exit_code": tracer.exit_code,
+        "hit_limit": tracer.hit_limit,
+        "max_steps": tracer.max_steps,
+    }
+    with open(os.path.join(ROOT, "viewer.html"), encoding="utf8") as template:
+        page = template.read()
+    # A literal "</script>" in the user's code would otherwise end the page's script.
+    payload = json.dumps(trace).replace("</", "<\\/")
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf8") as output:
+        output.write(page.replace("/*TRACE*/null", payload))
+
+
 def parse_args():
     parser = argparse.ArgumentParser(prog="ptrscope", description="See your C++ program's memory, one line at a time.")
     parser.add_argument("file", help="the .cpp file to run")
     parser.add_argument("-i", "--input", help="file to feed to the program as typed input")
-    parser.add_argument("-o", "--out", default=DEFAULT_OUT, help="where to save the trace")
+    parser.add_argument("-o", "--out", default=DEFAULT_OUT, help="where to save the page")
+    parser.add_argument("--no-open", action="store_true", help="save the page without opening a browser")
     parser.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS, help="stop after this many steps (default: %(default)s)")
     return parser.parse_args()
 
@@ -290,17 +325,11 @@ def main():
         tracer = Tracer(source, binary, args.input or os.devnull, program_output, args.max_steps)
         tracer.run()
 
-    os.makedirs(os.path.dirname(os.path.realpath(args.out)), exist_ok=True)
-    trace = {
-        "file": os.path.basename(source),
-        "steps": tracer.steps,
-        "exit_code": tracer.exit_code,
-        "hit_limit": tracer.hit_limit,
-        "max_steps": tracer.max_steps,
-    }
-    with open(args.out, "w", encoding="utf8") as output:
-        json.dump(trace, output)
-    print(f"Traced {len(tracer.steps)} steps. Saved to {args.out}")
+    out_path = os.path.realpath(args.out)
+    write_page(tracer, out_path)
+    print(f"Traced {len(tracer.steps)} steps. Saved to {out_path}")
+    if not args.no_open:
+        webbrowser.open(f"file://{out_path}")
 
 
 if __name__ == "__main__":
