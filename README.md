@@ -35,6 +35,8 @@ Pointers are hard to picture. A debugger shows you a list of values, and print s
 | **Guided or Raw** | Guided explains each line in plain English. Press `D` for Raw mode with addresses, sizes, and fewer words |
 | **Raw bytes** | Press `B` to see how values are actually stored |
 | **Crashes** | The page stops on the exact line that crashed and shows why |
+| **Problems list** | Lists crashes, leaks, freed memory being used, variables used before they're set, and runs that never end. Click one to jump straight to it |
+| **Event jumps** | Skip to the next function call, return, `new`, or `delete`, or click any code line to jump to when it runs |
 | **Plain-English notes** | Each step tells you what just changed |
 
 <div align="center">
@@ -208,21 +210,24 @@ On this repo's GitHub page, click **Code**, then **Download ZIP**, and unzip it 
 | `→` / `←` | Next or previous step |
 | `Space` | Play or pause |
 | `B` | Show or hide raw bytes |
+| `Shift` + `→` / `←` | Next or previous event: a function call, return, `new`, or `delete` |
+| Click a code line | Jump to the next time that line runs |
 | `D` | Switch between Guided and Raw mode |
 
-The line marked ▶ is the one about to run. The **Next line** box explains in plain English what it's about to do, **What just happened** explains the last step, and **Program output** shows anything your program printed so far. Hover over a pointer to bring its arrow to the front.
+The line marked ▶ is the one about to run, with a short note under it explaining what it does, and ▷ marks the line that just ran. **What just happened** explains the last step, and **Program output** shows anything your program printed so far. If ptrscope spots a problem, a red **⚠ problems** button appears at the top. Click it to see each one and jump to where it happens. Hover over a pointer to bring its arrow to the front.
 
 | You see | It means |
 |---|---|
 | Yellow outline with "was …" | This value just changed |
-| Orange arrow | A pointer, aimed at what it points to |
+| Orange arrow | A pointer used by the current line. Other pointers are drawn dimmer |
+| Yellow arrow | A pointer this step just changed |
 | Green block | Memory on the heap, made with `new` |
 | Red dashed block marked ✕ | Freed memory |
 | Red dashed block marked ⚠ Leak | Memory nothing points to anymore, so it can't be freed |
 | Red dashed arrow | A dangling pointer, still aimed at freed memory |
 | `?` | A variable with no value stored yet |
 
-ptrscope starts in **Guided** mode, which hides addresses and sizes and explains each line. If you already know your way around, press `D` for **Raw** mode, which shows addresses, sizes, and full values with fewer words. ptrscope remembers your choice. The plain-English explanations cover common statements, so some lines won't have one.
+ptrscope starts in **Guided** mode, which hides addresses and sizes and explains each line. If you already know your way around, press `D` for **Raw** mode, which shows addresses, sizes, and full values with fewer words. ptrscope remembers your choice. The plain-English notes cover common statements, so some lines won't have one. The problems list is a best guess from the run and your code, so treat it as a lead to check, not a guarantee.
 
 ## Options
 

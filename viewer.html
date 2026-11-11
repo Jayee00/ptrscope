@@ -57,7 +57,7 @@ body.show-bytes #byteNote { display: block; }
 .empty, .none { color: var(--dim); font-size: 12px; }
 .var { margin-bottom: 8px; }
 
-.cell { position: relative; display: inline-block; vertical-align: top; background: var(--s0); border: 1px solid var(--border);
+.cell { position: relative; display: inline-block; vertical-align: top; background: var(--s0); border: 1px solid #585b70;
   border-radius: 6px; padding: 5px 9px; min-width: 76px; }
 .cell .n { font: 600 12px var(--mono); color: var(--text); }
 .cell .v { font: 600 15px var(--mono); word-break: break-all; }
@@ -89,15 +89,34 @@ body.show-bytes #byteNote { display: block; }
 .block.freed .cells { opacity: .55; }
 .note { font-size: 12px; color: var(--sub); margin-top: 6px; }
 
-footer { display: grid; grid-template-columns: 1.1fr 1.1fr 0.8fr; gap: 10px; height: 150px; }
+footer { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; height: 130px; }
 footer .panel { padding: 10px 12px; }
-#nextBox { border-left: 3px solid var(--yellow); }
-#nextBox .label { color: var(--yellow); }
-#nextCode { font: 600 13px var(--mono); color: var(--text); background: var(--crust); border-radius: 4px; padding: 3px 7px; display: inline-block; margin-bottom: 6px; white-space: pre-wrap; word-break: break-word; }
-#nextText, #story { font-size: 15px; line-height: 1.45; }
-body.raw #nextText, body.raw .cell .was, body.raw .cell .tag.soft { display: none; }
-body.raw footer { grid-template-columns: 0.8fr 1.2fr 1fr; }
-@media (max-width: 1000px) { footer { grid-template-columns: 1fr 1fr; height: auto; max-height: 240px; } #outBox { grid-column: span 2; } }
+#story { font-size: 15px; line-height: 1.45; }
+body.raw .ln-note, body.raw .cell .was, body.raw .cell .tag.soft { display: none; }
+@media (max-width: 1000px) { footer { height: auto; max-height: 220px; } }
+
+.ln { cursor: pointer; }
+.ln:hover i { color: var(--sub); }
+.ln.prev i::before { content: "▷ "; color: var(--dim); }
+.ln-note { margin: 3px 12px 8px 52px; padding: 6px 10px; border-left: 2px solid var(--yellow); background: rgba(249, 226, 175, .07);
+  border-radius: 0 6px 6px 0; color: var(--text); font: 13.5px/1.45 -apple-system, system-ui, sans-serif; white-space: normal; }
+
+/* Frames below the active one are context, so they step back */
+.frame:not(.top) > h3, .frame:not(.top) .cell:not(.changed) .n, .frame:not(.top) .cell:not(.changed) .v { color: #989fb9; }
+
+.legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: var(--sub); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+#problemsBtn { display: none; border-color: var(--red); color: var(--red); }
+#problemsBtn.on { display: inline-block; }
+#problems { position: fixed; top: 54px; right: 12px; z-index: 20; width: min(460px, calc(100vw - 24px)); max-height: 60vh; overflow: auto;
+  background: var(--mantle); border: 1px solid var(--border); border-radius: 10px; padding: 6px; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+#problems.open { display: block; }
+#problems .item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; }
+#problems .item:hover, #problems .item:focus-visible { background: var(--s0); }
+#problems .kind { display: block; font: 600 12px var(--mono); color: var(--red); }
+#problems .text { display: block; font-size: 13.5px; color: var(--text); }
 #console { font: 13px var(--mono); white-space: pre-wrap; margin: 0; }
 #story div { margin-bottom: 3px; }
 #story .bad { color: var(--red); font-weight: 600; }
@@ -113,22 +132,31 @@ body.raw footer { grid-template-columns: 0.8fr 1.2fr 1fr; }
   <button id="play" aria-label="Play or pause">▶ Play</button>
   <button id="next" aria-label="Next step">▶</button>
   <button id="last" aria-label="Last step">⏭</button>
+  <button id="prevEvent" title="Previous function call, return, new, or delete (Shift+←)">⇠ Event</button>
+  <button id="nextEvent" title="Next function call, return, new, or delete (Shift+→)">Event ⇢</button>
   <input id="slider" type="range" min="0" value="0" aria-label="Step">
   <span id="count"></span>
   <button id="details" aria-pressed="false" title="Switch between guided explanations and raw details (D)">Guided</button>
   <button id="bytes" aria-pressed="false" title="Show raw bytes (B)">Bytes</button>
-  <span class="hint">← → step · D guided/raw · B bytes</span>
+  <button id="problemsBtn" aria-expanded="false" aria-controls="problems"></button>
+  <span class="hint">← → step · ⇧← → event · click a line to jump</span>
 </header>
+<div id="problems" role="dialog" aria-label="Problems found"></div>
 <main>
   <section class="panel" id="code" aria-label="Source code"></section>
   <section class="panel" id="memory" aria-label="Memory">
     <svg id="arrows" aria-hidden="true"></svg>
     <div><p class="label">Stack · function variables</p><p id="byteNote">Left to right is lowest address to highest. Most computers store the smallest part of a number first.</p><div id="stack"></div></div>
     <div><p class="label">Heap · made with new</p><div id="heap"></div></div>
+    <div class="legend" aria-label="Color key">
+      <span><i style="background: #f9e2af"></i>this step</span>
+      <span><i style="background: #fab387"></i>pointer</span>
+      <span><i style="background: rgba(166, 227, 161, .35); border: 1px solid #a6e3a1"></i>heap</span>
+      <span><i style="border: 1px dashed #f38ba8"></i>problem</span>
+    </div>
   </section>
 </main>
 <footer>
-  <section class="panel" id="nextBox"><p class="label">Next line</p><div id="nextCode"></div><div id="nextText"></div></section>
   <section class="panel"><p class="label">What just happened</p><div id="story"></div></section>
   <section class="panel" id="outBox"><p class="label">Program output</p><pre id="console"></pre></section>
 </footer>
@@ -142,7 +170,7 @@ try { showDetails = localStorage.getItem("ptrscope-details") === "1"; } catch (e
 $("title").textContent = T.file;
 $("slider").max = Math.max(T.steps.length - 1, 0);
 $("code").innerHTML = T.code.split("\n").map((l, i) =>
-  `<div class="ln" id="L${i + 1}"><i>${i + 1}</i><span>${esc(l) || " "}</span></div>`).join("");
+  `<div class="ln" id="L${i + 1}" title="Jump to the next time line ${i + 1} runs"><i>${i + 1}</i><span>${esc(l) || " "}</span></div>`).join("");
 
 const label = (n, path) => path ? (n.name.startsWith("[") ? path + n.name : path + "." + n.name) : n.name;
 
@@ -272,7 +300,7 @@ function cell(n, path, ctx) {
   const type = `<div class="t">${esc(n.type)}${showDetails ? ` · ${n.size}B` : ""}</div>${showDetails && n.addr ? `<div class="t">${n.addr}</div>` : ""}`;
   const raw = showBytes && n.bytes ? `<div class="bytes">${n.bytes.map(b => `<span>${b}</span>`).join("")}</div>` : "";
   const target = (n.kind === "pointer" && !n.null) || n.kind === "reference" ? `data-target="${n.target}"` : "";
-  return `<div class="${classes.join(" ")}" ${addr} ${target}><div class="n">${esc(n.name)}</div><div class="v">${esc(shown(n, ctx.names))}</div>${old}${tag}${type}${raw}</div>`;
+  return `<div class="${classes.join(" ")}" ${addr} ${target} data-name="${esc(n.name)}"><div class="n">${esc(n.name)}</div><div class="v">${esc(shown(n, ctx.names))}</div>${old}${tag}${type}${raw}</div>`;
 }
 
 function frameHtml(f, i, ctx) {
@@ -285,8 +313,78 @@ function blockHtml(b, i, ctx) {
   if (b.freed) return `<div class="block freed" data-addr="${b.addr}"><h3>✕ Freed · ${size}</h3><div class="note">Deleted. Any pointer still aiming here is dangling.</div></div>`;
   const struct = blockCells(b) !== b.cells;
   const cells = `<div class="${struct ? "fields" : "cells"}">${blockCells(b).map(c => cell(c, blockName(b, i), ctx)).join("")}</div>`;
-  if (!b.pointed_to) return `<div class="block leak" data-addr="${b.addr}"><h3>⚠ Leak · ${esc(blockName(b, i))} · ${size}</h3>${cells}<div class="note">Nothing points here anymore, so it can never be deleted.</div></div>`;
+  if (ctx.leaks.has(b.addr)) return `<div class="block leak" data-addr="${b.addr}"><h3>⚠ Leak · ${esc(blockName(b, i))} · ${size}</h3>${cells}<div class="note">Nothing points here anymore, so it can never be deleted.</div></div>`;
   return `<div class="block" data-addr="${b.addr}"><h3>${esc(blockName(b, i))} · ${size}</h3>${cells}</div>`;
+}
+
+// A block counts as leaked only once it stays unreachable into the next step.
+// A function's returned pointer is briefly unreferenced until the caller stores it.
+function leaksAt(i) {
+  const step = T.steps[i], next = T.steps[i + 1];
+  return new Set(step.heap
+    .filter(b => !b.freed && !b.pointed_to && (!next || next.heap.some(x => x.addr === b.addr && !x.freed && !x.pointed_to)))
+    .map(b => b.addr));
+}
+
+const codeLines = T.code.split("\n");
+const lineText = n => (codeLines[n - 1] || "").replace(/\/\/.*$/, "");
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Scans the whole run for things that usually explain why a program breaks.
+function findProblems() {
+  const found = [], seen = new Set();
+  const add = (key, step, kind, text) => { if (!seen.has(key)) { seen.add(key); found.push({ step, kind, text }); } };
+  T.steps.forEach((step, i) => {
+    const ran = i > 0 ? T.steps[i - 1].line : step.line;
+    if (step.error) add("crash", i, "Crash", `Line ${step.line} crashed the program: ${step.error}`);
+    const leaks = leaksAt(i);
+    step.heap.forEach((b, k) => {
+      if (leaks.has(b.addr)) add("leak" + b.addr, i, "Leak", `${blockName(b, k)} (${b.size} bytes) lost its last pointer after line ${ran}, so it can never be freed`);
+    });
+    // After a call returns, or a new or delete finishes, the tracer stops partway through
+    // a line that has already done its work, so that line can't be the one misusing memory.
+    const before = T.steps[i - 1];
+    const partway = before && (step.frames.length < before.frames.length || (before.line === step.line && before.frames.length === step.frames.length));
+
+    // Pointing at freed memory is normal for a moment, like `delete p; p = next;`.
+    // It only becomes a bug when the next line reads through the pointer.
+    const ranges = freedRanges(step), code = lineText(step.line);
+    const walk = (n, path) => {
+      const l = label(n, path);
+      if (n.children) return n.children.forEach(c => walk(c, l));
+      if (partway || !isDangling(n, ranges)) return;
+      const name = escapeRe(n.name);
+      // The delete line itself is recorded after the memory is freed, so it doesn't count as a use
+      const reads = new RegExp(`\\b${name}\\b`).test(code)
+        && !new RegExp(`^\\s*${name}\\s*=(?!=)`).test(code)
+        && !new RegExp(`\\bdelete\\s*(\\[\\s*\\])?\\s*${name}\\b`).test(code);
+      if (reads) add("dangling" + l, i, "Freed memory used", `Line ${step.line} uses ${l}, but the memory it points to was already freed`);
+    };
+    step.frames.forEach(f => f.vars.forEach(v => walk(v, "")));
+    if (step.frames[0] && !partway) {
+      step.frames[0].vars.filter(v => v.unset).forEach(v => {
+        const name = escapeRe(v.name);
+        const mentioned = new RegExp(`\\b${name}\\b`).test(code);
+        const sets = new RegExp(`\\b${name}\\s*(\\[[^\\]]*\\]\\s*)?=(?!=)|>>\\s*${name}\\b|&\\s*${name}\\b`).test(code);
+        const declares = new RegExp(`^\\s*[\\w:<>]+[\\s*&]+${name}\\s*(\\[[^\\]]*\\])?\\s*;`).test(code);
+        // Passing it to a function might fill it in through a reference, so that's not flagged
+        const passed = new RegExp(`\\w\\s*\\([^)]*\\b${name}\\b`).test(code);
+        if (mentioned && !sets && !declares && !passed) add("unset" + v.name, i, "Maybe used before it's set", `${v.name} may be used on line ${step.line} before anything was stored in it`);
+      });
+    }
+  });
+  if (T.hit_limit) add("limit", T.steps.length - 1, "Stopped early", `The program ran past ${T.max_steps} steps, which can mean an infinite loop`);
+  return found.sort((a, b) => a.step - b.step);
+}
+
+// Steps where a function is called or returns, or heap memory is created or freed.
+const heapState = step => step.heap.map(b => b.addr + (b.freed ? "x" : "")).join();
+const EVENTS = T.steps.map((step, i) => i > 0 &&
+  (step.frames.length !== T.steps[i - 1].frames.length || heapState(step) !== heapState(T.steps[i - 1])));
+function jumpEvent(direction) {
+  for (let i = at + direction; i >= 0 && i < T.steps.length; i += direction) {
+    if (EVENTS[i]) { stop(); go(i); return; }
+  }
 }
 
 function story(cur, prev, now, before) {
@@ -297,7 +395,10 @@ function story(cur, prev, now, before) {
     for (const [k, v] of now) {
       const b = before.get(k);
       if (!b) changes.push(v.value === "?" ? `<b>${esc(v.label)}</b> was created, but not set yet` : `<b>${esc(v.label)}</b> was created as ${esc(v.value)}`);
-      else if (b.value !== v.value) changes.push(v.pointer ? `<b>${esc(v.label)}</b> now points ${esc(v.value.replace(/^→ /, "to "))}` : `<b>${esc(v.label)}</b> changed from ${esc(b.value)} to ${esc(v.value)}`);
+      else if (b.value !== v.value) {
+        const pointsAt = v.value.startsWith("→ ") ? `now points to ${esc(v.value.slice(2))}` : `is now ${esc(v.value)}`;
+        changes.push(v.pointer ? `<b>${esc(v.label)}</b> ${pointsAt}` : `<b>${esc(v.label)}</b> changed from ${esc(b.value)} to ${esc(v.value)}`);
+      }
     }
     if (cur.frames.length > prev.frames.length) changes.unshift(`Called <b>${esc(cur.frames[0].fn)}</b>, which gets its own stack frame`);
     if (cur.frames.length < prev.frames.length) changes.unshift(`A function returned, and its stack frame is gone`);
@@ -310,8 +411,11 @@ function story(cur, prev, now, before) {
   return lines.join("");
 }
 
+const ARROW_COLORS = { step: "#f9e2af", used: "#fab387", quiet: "#a27763", bad: "#f38ba8" };
+
 function drawArrows() {
   const svg = $("arrows"), mem = $("memory"), box = mem.getBoundingClientRect();
+  const activeCode = [T.steps[at], T.steps[at - 1]].filter(Boolean).map(s => lineText(s.line)).join(" ");
   svg.setAttribute("width", mem.scrollWidth);
   svg.setAttribute("height", mem.scrollHeight);
   const ox = mem.scrollLeft - box.left, oy = mem.scrollTop - box.top;
@@ -345,35 +449,45 @@ function drawArrows() {
       [c1x, c1y, c2x, c2y] = [x1 + out, y1, x2 + out * 0.15, fromBelow ? y2 + lift : y2 - lift];
     }
     const d = `M${x1} ${y1} C${c1x} ${c1y} ${c2x} ${c2y} ${x2} ${y2}`;
+    // Yellow if this step changed the pointer, full orange if the line uses it, dimmed otherwise
     const dangling = from.classList.contains("dangling");
-    const color = dangling ? "#f38ba8" : "#fab387";
+    const used = new RegExp(`\\b${escapeRe(from.dataset.name || "")}\\b`).test(activeCode);
+    const kind = dangling ? "bad" : from.classList.contains("changed") ? "step" : used ? "used" : "quiet";
+    const color = ARROW_COLORS[kind];
     const tip = dangling
       ? `<path d="M${x2 - 4} ${y2 - 4} L${x2 + 4} ${y2 + 4} M${x2 - 4} ${y2 + 4} L${x2 + 4} ${y2 - 4}" stroke="${color}" stroke-width="2"/>`
       : "";
-    parts.push(`<g class="arrow" data-arrow="${i}"><path d="${d}" fill="none" stroke="#1e1e2e" stroke-width="5"/><circle cx="${x1}" cy="${y1}" r="3" fill="${color}"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6"${dangling ? ' stroke-dasharray="5 4"' : ' marker-end="url(#head)"'}/>${tip}</g>`);
+    parts.push(`<g class="arrow" data-arrow="${i}"><path d="${d}" fill="none" stroke="#1e1e2e" stroke-width="5"/><circle cx="${x1}" cy="${y1}" r="3" fill="${color}"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${kind === "quiet" ? 1.4 : 1.8}"${dangling ? ' stroke-dasharray="5 4"' : ` marker-end="url(#head-${kind})"`}/>${tip}</g>`);
   });
-  svg.innerHTML = `<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#fab387"/></marker></defs>` + parts.join("");
+  const markers = Object.entries(ARROW_COLORS).map(([kind, color]) =>
+    `<marker id="head-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${color}"/></marker>`).join("");
+  svg.innerHTML = `<defs>${markers}</defs>` + parts.join("");
 }
 
 function render() {
   const cur = T.steps[at], prev = T.steps[at - 1];
   if (!cur) { $("story").textContent = "The program didn't produce any steps."; return; }
   document.querySelectorAll(".ln").forEach(l => l.classList.remove("cur", "prev", "err"));
-  if (prev) $("L" + prev.line)?.classList.add("prev");
+  document.querySelectorAll(".ln-note").forEach(n => n.remove());
+  if (prev && prev.line !== cur.line) $("L" + prev.line)?.classList.add("prev");
   const line = $("L" + cur.line);
-  if (line) { line.classList.add(cur.error ? "err" : "cur"); line.scrollIntoView({ block: "nearest" }); }
+  if (line) {
+    line.classList.add(cur.error ? "err" : "cur");
+    // The explanation sits right under the line it describes
+    const finished = at === T.steps.length - 1 && T.exit_code !== null;
+    const note = cur.error ? "This line crashed the program." : finished ? "This is the last step. The program has finished." : explain(codeLines[cur.line - 1] || "", cur.frames[0]?.fn || "");
+    if (note) line.insertAdjacentHTML("afterend", `<div class="ln-note">${esc(note)}</div>`);
+    (line.nextElementSibling?.classList.contains("ln-note") ? line.nextElementSibling : line).scrollIntoView({ block: "nearest" });
+  }
 
   const now = flatten(cur), before = prev ? flatten(prev) : new Map();
   const changed = new Set();
   if (prev) for (const [k, v] of now) if (!before.has(k) || before.get(k).value !== v.value) changed.add(k);
-  const ctx = { changed, before, names: addressNames(cur), ranges: freedRanges(cur) };
+  const ctx = { changed, before, names: addressNames(cur), ranges: freedRanges(cur), leaks: leaksAt(at) };
 
   $("stack").innerHTML = cur.frames.map((f, i) => frameHtml(f, i, ctx)).join("");
   $("heap").innerHTML = cur.heap.length ? cur.heap.map((b, i) => blockHtml(b, i, ctx)).join("") : `<div class="none">Nothing allocated</div>`;
   $("story").innerHTML = story(cur, prev, now, before);
-  const codeLine = T.code.split("\n")[cur.line - 1] || "";
-  $("nextCode").textContent = cur.line ? `${cur.line}  ${codeLine.trim()}` : "";
-  $("nextText").textContent = cur.error ? "This line crashed the program." : (at === T.steps.length - 1 && T.exit_code !== null && !cur.error ? "This is the last step. The program has finished." : explain(codeLine, cur.frames[0]?.fn || "") || "Watch the memory view to see what this line changes.");
   $("console").textContent = cur.stdout;
   $("console").parentElement.scrollTop = 1e6;
   $("slider").value = at;
@@ -416,7 +530,39 @@ function setModeLabel() {
 }
 setModeLabel();
 $("slider").oninput = e => { stop(); go(+e.target.value); };
+$("prevEvent").onclick = () => jumpEvent(-1);
+$("nextEvent").onclick = () => jumpEvent(1);
+
+// Clicking a code line jumps to the next time it runs, wrapping back to the first time
+$("code").addEventListener("click", e => {
+  const ln = e.target.closest(".ln");
+  if (!ln) return;
+  const line = +ln.id.slice(1);
+  let i = T.steps.findIndex((s, k) => k > at && s.line === line);
+  if (i < 0) i = T.steps.findIndex(s => s.line === line);
+  if (i >= 0) { stop(); go(i); }
+});
+
+const PROBLEMS = findProblems();
+function closeProblems() { $("problems").classList.remove("open"); $("problemsBtn").setAttribute("aria-expanded", "false"); }
+$("problemsBtn").classList.toggle("on", PROBLEMS.length > 0);
+$("problemsBtn").textContent = `⚠ ${PROBLEMS.length} ${PROBLEMS.length === 1 ? "problem" : "problems"}`;
+$("problems").innerHTML = PROBLEMS.map(p =>
+  `<button class="item" data-step="${p.step}"><span class="kind">${esc(p.kind)} · step ${p.step + 1}</span><span class="text">${esc(p.text)}</span></button>`).join("");
+$("problemsBtn").onclick = () => {
+  const open = $("problems").classList.toggle("open");
+  $("problemsBtn").setAttribute("aria-expanded", String(open));
+};
+$("problems").addEventListener("click", e => {
+  const item = e.target.closest("[data-step]");
+  if (item) { closeProblems(); stop(); go(+item.dataset.step); }
+});
+addEventListener("click", e => { if (!e.target.closest("#problems, #problemsBtn")) closeProblems(); });
+
 addEventListener("keydown", e => {
+  if (e.key === "Escape") closeProblems();
+  if (e.shiftKey && e.key === "ArrowRight") { e.preventDefault(); jumpEvent(1); return; }
+  if (e.shiftKey && e.key === "ArrowLeft") { e.preventDefault(); jumpEvent(-1); return; }
   if (e.key === "ArrowRight") { e.preventDefault(); stop(); go(at + 1); }
   if (e.key === "ArrowLeft") { e.preventDefault(); stop(); go(at - 1); }
   if (e.key === " ") { e.preventDefault(); play(); }
